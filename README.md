@@ -26,3 +26,18 @@ a video (up to 5 minutes) describing the poster and optionally demonstrating the
 In place of a final exam, students will write up their final project as a paper (5-10 pages) suitable for submission to a conference or workshop.  Students must use the NeurIPS style files, which will make it easier to submit the paper to a conference or workshop.  (This will also require learning (if not already known), how to use LaTeX, which is a valuable skill; introductions can be found online.)  The paper should be submitted as a PDF.
 
 Both the poster and paper should document the carbon cost of the project, e.g. any model training and inference.
+
+
+## Next step notes:
+The prototype as it stands is a good proof of concept, so I will be turning it in. Here are some notes about what I want to do next:
+
+- Make check boxes for 'willing to buy used', 'willing to install home charger', 'increase budget with high fuel savings' etc. that will define which columns the functions use when checked
+- Finalize all the budget categories and formulate the final budget scores
+- Streamline the UI
+- Create the sustainability scores and add them to the dataset (These will stay the same for each car, no matter other inputs)
+- make the map UI prettier, possibly create a selectable legend?
+- decide what other content/information/research tips will be included in the website
+- add filters for makes and/or body types
+- make the car recommendations clickable to show their individual score components, so you can see why they scored well
+- maybe top 20 cars instead of top 10?
+- widen zip code search to include surrounding zip codes, or a certain mile radius?
