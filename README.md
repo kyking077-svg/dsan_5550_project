@@ -29,15 +29,16 @@ Both the poster and paper should document the carbon cost of the project, e.g. a
 
 
 ## Next step notes:
-The prototype as it stands is a good proof of concept, so I will be turning it in. Here are some notes about what I want to do next:
-
+Completed:
 - Make check boxes for 'willing to buy used', 'willing to install home charger', 'increase budget with high fuel savings' etc. that will define which columns the functions use when checked
 - Finalize all the budget categories and formulate the final budget scores
-- Streamline the UI
 - Create the sustainability scores and add them to the dataset (These will stay the same for each car, no matter other inputs)
-- make the map UI prettier, possibly create a selectable legend?
-- decide what other content/information/research tips will be included in the website
+- make the map UI prettier, create a selectable legend
 - add filters for makes and/or body types
-- make the car recommendations clickable to show their individual score components, so you can see why they scored well
-- maybe top 20 cars instead of top 10?
+
+- maybe top 20 cars instead of top 10? (did 25)
 - widen zip code search to include surrounding zip codes, or a certain mile radius?
+
+To do:
+- Streamline the UI
+- decide what other content/information/research tips will be included in the website

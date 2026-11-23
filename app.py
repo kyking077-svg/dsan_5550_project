@@ -4,24 +4,22 @@ import numpy as np
 from matplotlib.colors import LinearSegmentedColormap
 import plotly.express as px
 
+#streamlit run app.py to run, ctrl+c in terminal to stop
+
 # custom red-yellow-green gradient
 cmap = LinearSegmentedColormap.from_list(
     "red_yellow_green",
     ["#E57373", "#F9D976", "#397B58"]
 )
 
-#streamlit run app.py to run, ctrl+c in terminal to stop
-
-# Page configuration
+# page configuration
 st.set_page_config(
     page_title="Green Light Go",
     layout="wide"
 )
 
-# Title
 st.title("Green Light Go")
 
-# Description
 st.write("Created by Kylie King for DSAN 5550: Data Science & Climate Change at Georgetown University")
 st.write("""Car shopping is difficult, and sustainable car shopping can be even more so. Input your budget and 
     car preferences, and the tool will output your 'Top 10 Cars' to research, plus their sustainability scores!
@@ -109,6 +107,29 @@ def fuel_cost(gas_price_gal, kwh_price, avg_gal_gas_per_year, avg_kwh_per_year):
     annual_cost = yearly_gas + yearly_kwh
     return annual_cost
 
+#sustainability scores
+def energy_efficiency_score(mpg):
+    """Linear energy efficiency score from 0 to 100."""
+
+    if mpg is None or pd.isna(mpg):
+        return None
+
+    score = (mpg / 25.6) * 0.5
+    # a 25.6 will score a 0.5 out of 1, lower will be less, higher will be more. 25.6 was the 2024 avg
+
+    return round(float(np.clip(score, 0, 1)), 2)
+
+def co2_emissions_score(co2, max_co2, penalty=3):
+    """Score from 0 to 1, with heavy penalties for high emissions."""
+
+    if co2 is None or pd.isna(co2) or max_co2 <= 0:
+        return None
+
+    score = (1 - (co2 / max_co2)) ** penalty
+
+    return round(float(np.clip(score, 0, 1)), 4)
+
+
 
 #Part 2: Loading the table
 df = pd.read_csv("data/data_2015_2020/edited_dataset.csv")
@@ -166,10 +187,24 @@ df = df.loc[df["annual_fuel_cost"] != 0].copy()
 df['affordability_score'] = (df['budget_score']+df['fuel_savings_score'])/2
 
 # Sustainability Score: Same system for all cars
+df["combined_mpg_full"] = df["epa_combined_mpg_electric"].fillna(df["combined_mpg"])
+df = df.dropna(subset=["combined_mpg_full", "co2_per_tank_t"]) #drop cars with no mpg data or co2 per tank
 
+df["energy_efficiency_score"] = df["combined_mpg_full"].apply(
+    lambda mpg: energy_efficiency_score(mpg)
+)
+
+max_co2 = df["co2_per_tank_t"].max()
+
+df["co2_emissions_score"] = df["co2_per_tank_t"].apply(
+    lambda co2: co2_emissions_score(co2, max_co2)
+)
+
+df['sustainability_score'] = (df['energy_efficiency_score']+df['co2_emissions_score'])/2
 
 #Calculate top 25 based on budget
-display_cols = ["year","make","model","submodel","trim","msrp","depreciated_cost","body_type","engine_type","fuel_type","affordability_score","budget_score","fuel_savings_score","annual_fuel_cost"]
+display_cols = ["year","make","model","submodel","trim","msrp","depreciated_cost","body_type","engine_type","fuel_type","affordability_score","budget_score","fuel_savings_score",
+"annual_fuel_cost", "sustainability_score","energy_efficiency_score","co2_emissions_score"]
 top_25 = df[display_cols].sort_values(
     by="affordability_score",
     ascending=False,
@@ -196,7 +231,10 @@ display_df = top_25.rename(columns={
     "affordability_score": "Affordability Score",
     "budget_score": "Budget Score",
     "fuel_savings_score": "Fuel Savings Score",
-    "annual_fuel_cost": "Annual Fuel Cost"
+    "annual_fuel_cost": "Annual Fuel Cost Est.",
+    "sustainability_score": "Sustainability Score",
+    "energy_efficiency_score": "Energy Efficiency Score",
+    "co2_emissions_score": "CO2 Emissions Score"
 })
 
 # making a more styled table
@@ -210,12 +248,16 @@ styled_df = (
         "Affordability Score": "{:.0%}",
         "Budget Score": "{:.0%}",
         "Fuel Savings Score": "{:.0%}",
-        "Annual Fuel Cost": "${:,.2f}"
+        "Annual Fuel Cost": "${:,.2f}",
+        "Sustainability Score": "{:.0%}",
+        "Energy Efficiency Score":"{:.0%}",
+        "CO2 Emissions Score":"{:.0%}"
+
     })
 
     # color coding scores
     .background_gradient(
-        subset=["Affordability Score"],
+        subset=["Affordability Score", "Sustainability Score"],
         cmap=cmap,
         vmin=0,
         vmax=1
@@ -342,7 +384,10 @@ rec_display_df = filtered_top.rename(columns={
     "affordability_score": "Affordability Score",
     "budget_score": "Budget Score",
     "fuel_savings_score": "Fuel Savings Score",
-    "annual_fuel_cost": "Annual Fuel Cost"
+    "annual_fuel_cost": "Annual Fuel Cost Est.",
+    "sustainability_score": "Sustainability Score",
+    "energy_efficiency_score": "Energy Efficiency Score",
+    "co2_emissions_score": "CO2 Emissions Score"
 })
 
 # making a more styled table
@@ -356,12 +401,16 @@ rec_styled_df = (
         "Affordability Score": "{:.0%}",
         "Budget Score": "{:.0%}",
         "Fuel Savings Score": "{:.0%}",
-        "Annual Fuel Cost": "${:,.2f}"
+        "Annual Fuel Cost": "${:,.2f}",
+        "Sustainability Score": "{:.0%}",
+        "Energy Efficiency Score":"{:.0%}",
+        "CO2 Emissions Score":"{:.0%}"
+
     })
 
     # color coding scores
     .background_gradient(
-        subset=["Affordability Score"],
+        subset=["Affordability Score","Sustainability Score"],
         cmap=cmap,
         vmin=0,
         vmax=1
@@ -463,6 +512,8 @@ if user_zip:
                 },
                 zoom=11,
                 height=1000,
+                color="EV Network ",
+                color_discrete_sequence=px.colors.qualitative.Set2,          
                 map_style="open-street-map",
                 title="Public EV Charging Stations"
             )
@@ -470,11 +521,9 @@ if user_zip:
             fig.update_traces(
                 marker=dict(
                     size=16,
-                    color="#397B58"
                 ),
                 cluster=dict(
                     enabled=True,
-                    color="#397B58",
                     size=40,
                     maxzoom=14
                 )
