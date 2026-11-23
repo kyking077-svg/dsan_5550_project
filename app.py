@@ -19,7 +19,7 @@ st.set_page_config(
 )
 
 # Title
-st.title("Green Light Go (Prototype)")
+st.title("Green Light Go")
 
 # Description
 st.write("Created by Kylie King for DSAN 5550: Data Science & Climate Change at Georgetown University")
@@ -32,35 +32,48 @@ Each of these newly calculated columns (budget fit, fit with charger, fuel savin
 aggregated into a single score. I am still developing the framework for the score, but I wanted to demonstrate
 the app itself and show some of the things I will ask the user for""")
 
+#Part 1: The inputs
+
 # budget input and save
 if "budget_number" not in st.session_state:
     st.session_state.budget_number = 1.0
 st.number_input(
-    "Please enter your desired budget:",
+    "Please enter your desired budget for the vehicle and related purchases",
     min_value=0.0,
     key="budget_number"
 )
-st.write("Saved budget:", st.session_state.budget_number)
+st.write(f"Saved budget: ${st.session_state.budget_number:,.2f}")
 
 # cost of gas
 if "gas_price" not in st.session_state:
-    st.session_state.gas_price = 1.0
+    st.session_state.gas_price = 3.63 #national average on 11/23/2026 https://gasprices.aaa.com/
 st.number_input(
-    "Please enter the price of gas per gallon in your area:",
+    "Please enter the price of gas per gallon in your area ($):",
     min_value=0.0,
     max_value=10.0,
     key="gas_price"
 )
+st.link_button("See gas prices near your ZIP code", "https://www.gasbuddy.com/gaspricemap?lat=38.822395&lng=-96.591588&z=4")
 
 # cost of electricity
 if "kwh_price" not in st.session_state:
-    st.session_state.kwh_price = 1.0
+    st.session_state.kwh_price = 0.18 #18c per kwh as of August 2026 https://www.electricchoice.com/electricity-prices-by-state/
 st.number_input(
-    "Please enter the price of electricity per kwh in your area:",
+    "Please enter the price of electricity per kwh in your area ($):",
     min_value=0.0,
     max_value=10.0,
     key="kwh_price"
 )
+st.link_button("See electricity costs per kwh by state", "https://www.electricchoice.com/electricity-prices-by-state/")
+
+# check boxes for willing to buy used, willing to install home charger
+buy_used = st.checkbox("Willing to buy used vehicle", value=False)
+price_col = "depreciated_cost" if buy_used else "msrp"
+# also should remove cars over 2 years old, because they are unlikely to be new
+
+add_charger = st.checkbox("Willing to pay for Level 2 charger installation (will be included in budget)", value=False)
+# first iteration uses the max cost in Virginia of $2700 for installation fees
+
 
 # budget calculations
 import math
@@ -75,7 +88,8 @@ def budget_fit_score(price, budget,  k_under=50000, k_over=5000):
 
 def fuel_savings_score(gas_price_gal, kwh_price,
                        avg_gal_gas_per_year, avg_kwh_per_year, decay_k=800):
-    """Comparison to the yearly gas cost for an average american. Avg cost is 2411/year"""
+    """Comparison to the yearly gas cost for an average american. Avg cost is 2411/year
+    https://coltura.org/us-gasoline-consumption/"""
 
     yearly_gas = gas_price_gal * avg_gal_gas_per_year
     yearly_kwh = kwh_price * avg_kwh_per_year
@@ -89,37 +103,36 @@ def fuel_savings_score(gas_price_gal, kwh_price,
 
 
 def fuel_cost(gas_price_gal, kwh_price, avg_gal_gas_per_year, avg_kwh_per_year):
-    """just doing math""" 
+    """The math for fuel cost, to save in the table""" 
     yearly_gas = gas_price_gal*avg_gal_gas_per_year
     yearly_kwh = kwh_price*avg_kwh_per_year
     annual_cost = yearly_gas + yearly_kwh
     return annual_cost
 
-def charger_install(price_plus_charger, budget,  k_under=50000, k_over=5000):
-    """Adding home Level 2 charger install to MSRP for Virginia. Shows whether this fits into the budget"""
-    if price_plus_charger is None or budget is None or budget <= 0:
-        return None
-    k = k_under if price_plus_charger < budget else k_over
-    return round(float(np.exp(-abs(price_plus_charger - budget) / k)),4)
 
-
+#Part 2: Loading the table
 df = pd.read_csv("data/data_2015_2020/edited_dataset.csv")
 df["avg_kwh_per_year"] = df["avg_kwh_per_year"].fillna(0)
 df["avg_gal_gas_per_year"] = df["avg_gal_gas_per_year"].fillna(0)
 
+#remove cars over 2 years old if they are not willing to buy used
+if not buy_used:
+    current_year = 2020 # update as appropriate. Change to 2027 for final run with full data
+    df = df[df["year"] >= current_year - 2].copy()
 
-# Calculate budget fit score
-df["budget_score"] = df["depreciated_cost"].apply(
+
+# Resolve charger. The effective price is the used car/new car price based on preference,
+# and this calculation will add 2700 to the 'price' of cars that require chargers, if that option is selected
+df["effective_price"] = df[price_col]
+if add_charger:
+    needs_charger = df["engine_type"].isin(["electric", "plug-in hybrid"])
+    df.loc[needs_charger, "effective_price"] += 2700
+
+
+# Calculate budget fit score (with used car consideration and charger built in)
+df["budget_score"] = df["effective_price"].apply(
     lambda price: budget_fit_score(
         price,
-        st.session_state.budget_number
-    )
-)
-
-# Calculate budget fit score WITH home charger installation
-df["charger_budget_score"] = df["add_charger_install_va"].apply(
-    lambda price_plus_charger: charger_install(
-        price_plus_charger,
         st.session_state.budget_number
     )
 )
@@ -146,23 +159,30 @@ df["annual_fuel_cost"] = df.apply(
     axis=1
 )
 
+#Remove all cars with an annual fuel cost of 0, they have incomplete data
+df = df.loc[df["annual_fuel_cost"] != 0].copy()
+
+#Calculating the final affordability score, an average of the budget and fuel savings
+df['affordability_score'] = (df['budget_score']+df['fuel_savings_score'])/2
+
+# Sustainability Score: Same system for all cars
 
 
-
-#calculate top 10
-display_cols = ["year","make","model","submodel","trim","msrp","depreciated_cost","body_type","engine_type","fuel_type","budget_score","charger_budget_score","fuel_savings_score","annual_fuel_cost"]
-top_10 = df[display_cols].sort_values(
-    by="budget_score",
-    ascending=False
-).head(10)
+#Calculate top 25 based on budget
+display_cols = ["year","make","model","submodel","trim","msrp","depreciated_cost","body_type","engine_type","fuel_type","affordability_score","budget_score","fuel_savings_score","annual_fuel_cost"]
+top_25 = df[display_cols].sort_values(
+    by="affordability_score",
+    ascending=False,
+    kind = "stable"
+).head(25)
 
 #report
-st.header("Your Top 10 Cars")
+st.subheader("Your Top 25 Cars Based on Budget")
 
 
 # stylyzing
 # Rename columns for display
-display_df = top_10.rename(columns={
+display_df = top_25.rename(columns={
     "year": "Year",
     "make": "Make",
     "model": "Model",
@@ -173,8 +193,8 @@ display_df = top_10.rename(columns={
     "body_type": "Body Type",
     "engine_type": "Engine Type",
     "fuel_type": "Fuel Type",
-    "budget_score": "Budget Fit",
-    "charger_budget_score": "Budget fit with Charger",
+    "affordability_score": "Affordability Score",
+    "budget_score": "Budget Score",
     "fuel_savings_score": "Fuel Savings Score",
     "annual_fuel_cost": "Annual Fuel Cost"
 })
@@ -187,14 +207,15 @@ styled_df = (
     .format({
         "Vehicle MSRP": "${:,.0f}",
         "Used Vehicle Cost Est.": "${:,.0f}",
-        "Budget Fit": "{:.0%}",
+        "Affordability Score": "{:.0%}",
+        "Budget Score": "{:.0%}",
         "Fuel Savings Score": "{:.0%}",
         "Annual Fuel Cost": "${:,.2f}"
     })
 
     # color coding scores
     .background_gradient(
-        subset=["Budget Fit", "Fuel Savings Score"],
+        subset=["Affordability Score"],
         cmap=cmap,
         vmin=0,
         vmax=1
@@ -231,7 +252,152 @@ st.dataframe(
 )
 
 
-#gis
+#Part 2: Personalize your car selections
+# include make/model filters, body type, engine type 
+
+st.header("Personalize Your Recommendations ")
+st.write("Use the filters below to refine the recommendations list to your interests.")
+
+all_cars = df.copy()
+
+#makes
+selected_makes = st.multiselect(
+    "Select vehicle makes:",
+    options=sorted(all_cars["make"].dropna().unique()),
+    default=[]
+)
+
+#body type
+selected_body = st.multiselect(
+    "Select vehicle types:",
+    options=sorted(all_cars["body_type"].dropna().unique()),
+    default=[]
+)
+
+#engine type
+selected_engines = st.multiselect(
+    "Select engine types:",
+    options=sorted(all_cars["engine_type"].dropna().unique()),
+    default=[]
+)
+
+
+#year
+min_year = int(all_cars["year"].min())
+max_year = int(all_cars["year"].max())
+
+selected_years = st.slider(
+    "Select model year range:",
+    min_value=min_year,
+    max_value=max_year,
+    value=(min_year, max_year)
+)
+
+#applying filters
+filtered_cars = all_cars.copy()
+
+if selected_makes:
+    filtered_cars = filtered_cars[
+        filtered_cars["make"].isin(selected_makes)
+    ]
+
+if selected_body:
+    filtered_cars = filtered_cars[
+        filtered_cars["body_type"].isin(selected_body)
+    ]
+
+if selected_engines:
+    filtered_cars = filtered_cars[
+        filtered_cars["engine_type"].isin(selected_engines)
+    ]
+
+filtered_cars = filtered_cars[
+    filtered_cars["year"].between(
+        selected_years[0],
+        selected_years[1]
+    )
+]
+
+st.subheader("Your Top 25 Cars Based on Selections")
+
+filtered_top = filtered_cars[display_cols].sort_values(
+    by="affordability_score",
+    ascending=False,
+    kind="stable"
+).head(25)
+
+# stylyzing
+# Rename columns for display
+rec_display_df = filtered_top.rename(columns={
+    "year": "Year",
+    "make": "Make",
+    "model": "Model",
+    "submodel": "Submodel",
+    "trim": "Trim",
+    "msrp": "Vehicle MSRP",
+    "depreciated_cost": "Used Vehicle Cost Est.",
+    "body_type": "Body Type",
+    "engine_type": "Engine Type",
+    "fuel_type": "Fuel Type",
+    "affordability_score": "Affordability Score",
+    "budget_score": "Budget Score",
+    "fuel_savings_score": "Fuel Savings Score",
+    "annual_fuel_cost": "Annual Fuel Cost"
+})
+
+# making a more styled table
+rec_styled_df = (
+    rec_display_df.style
+
+    # formatting
+    .format({
+        "Vehicle MSRP": "${:,.0f}",
+        "Used Vehicle Cost Est.": "${:,.0f}",
+        "Affordability Score": "{:.0%}",
+        "Budget Score": "{:.0%}",
+        "Fuel Savings Score": "{:.0%}",
+        "Annual Fuel Cost": "${:,.2f}"
+    })
+
+    # color coding scores
+    .background_gradient(
+        subset=["Affordability Score"],
+        cmap=cmap,
+        vmin=0,
+        vmax=1
+    )
+    
+
+    # fonts
+    .set_properties(**{
+        "font-family": "Arial",
+        "font-size": "14px",
+        "padding": "10px",
+        "border-bottom": "1px solid #DCE9D9"
+    })
+
+    # column headers
+    .set_table_styles([
+        {
+            "selector": "th",
+            "props": [
+                ("background-color", "#173F35"),
+                ("color", "white"),
+                ("font-weight", "bold"),
+                ("font-family", "Arial"),
+                ("padding", "12px")
+            ]
+        }
+    ])
+)
+
+st.dataframe(
+    rec_styled_df,
+    use_container_width=True,
+    hide_index=True
+)
+
+# Part 4: locating electric charging stations
 stations = pd.read_csv(
     "data/fuel_stations/cleaned.csv",
     dtype={"zip": str}
@@ -267,7 +433,7 @@ if user_zip:
                 f"Found {len(nearby_stations)} charging stations!"
             )
 
-            # Create a display copy with user-friendly column names
+            #data display much nicer
             map_data = nearby_stations.rename(columns={
                 "street_address": "Street Address ",
                 "station_phone": "Station Phone ",
