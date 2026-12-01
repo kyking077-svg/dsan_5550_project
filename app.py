@@ -22,13 +22,8 @@ st.title("Green Light Go")
 
 st.write("Created by Kylie King for DSAN 5550: Data Science & Climate Change at Georgetown University")
 st.write("""Car shopping is difficult, and sustainable car shopping can be even more so. Input your budget and 
-    car preferences, and the tool will output your 'Top 10 Cars' to research, plus their sustainability scores!
+    car preferences, and the tool will output your 'Top 25 Cars' to research, plus their sustainability scores!
     To learn more about the code behind this app, view my Github at https://github.com/kyking077-svg/dsan_5550_project""")
-
-st.write("""Note on Prototype: Currently this only includes raw budget filters as proof-of-concept.
-Each of these newly calculated columns (budget fit, fit with charger, fuel savings score) will be
-aggregated into a single score. I am still developing the framework for the score, but I wanted to demonstrate
-the app itself and show some of the things I will ask the user for""")
 
 #Part 1: The inputs
 
@@ -137,9 +132,9 @@ df["avg_kwh_per_year"] = df["avg_kwh_per_year"].fillna(0)
 df["avg_gal_gas_per_year"] = df["avg_gal_gas_per_year"].fillna(0)
 
 #remove cars over 2 years old if they are not willing to buy used
-if not buy_used:
-    current_year = 2020 # update as appropriate. Change to 2027 for final run with full data
-    df = df[df["year"] >= current_year - 2].copy()
+#if not buy_used:
+    #current_year = 2027 # not applicable for initial version
+    #df = df[df["year"] >= current_year - 2].copy()
 
 
 # Resolve charger. The effective price is the used car/new car price based on preference,
@@ -203,8 +198,8 @@ df["co2_emissions_score"] = df["co2_per_tank_t"].apply(
 df['sustainability_score'] = (df['energy_efficiency_score']+df['co2_emissions_score'])/2
 
 #Calculate top 25 based on budget
-display_cols = ["year","make","model","submodel","trim","msrp","depreciated_cost","body_type","engine_type","fuel_type","affordability_score","budget_score","fuel_savings_score",
-"annual_fuel_cost", "sustainability_score","energy_efficiency_score","co2_emissions_score"]
+display_cols = ["year","make","model","submodel","trim","msrp","depreciated_cost","body_type","engine_type","fuel_type","affordability_score","sustainability_score","budget_score","fuel_savings_score",
+"annual_fuel_cost", "energy_efficiency_score","co2_emissions_score"]
 top_25 = df[display_cols].sort_values(
     by="affordability_score",
     ascending=False,
@@ -248,7 +243,7 @@ styled_df = (
         "Affordability Score": "{:.0%}",
         "Budget Score": "{:.0%}",
         "Fuel Savings Score": "{:.0%}",
-        "Annual Fuel Cost": "${:,.2f}",
+        "Annual Fuel Cost Est.": "${:,.2f}",
         "Sustainability Score": "{:.0%}",
         "Energy Efficiency Score":"{:.0%}",
         "CO2 Emissions Score":"{:.0%}"
@@ -387,7 +382,8 @@ rec_display_df = filtered_top.rename(columns={
     "annual_fuel_cost": "Annual Fuel Cost Est.",
     "sustainability_score": "Sustainability Score",
     "energy_efficiency_score": "Energy Efficiency Score",
-    "co2_emissions_score": "CO2 Emissions Score"
+    "co2_emissions_score": "CO2 Emissions Score",
+    "Annual Fuel Cost Est.":"${:,.0f}"
 })
 
 # making a more styled table
@@ -398,10 +394,11 @@ rec_styled_df = (
     .format({
         "Vehicle MSRP": "${:,.0f}",
         "Used Vehicle Cost Est.": "${:,.0f}",
+        "Annual Fuel Cost Est.":"${:,.0f}",
         "Affordability Score": "{:.0%}",
         "Budget Score": "{:.0%}",
         "Fuel Savings Score": "{:.0%}",
-        "Annual Fuel Cost": "${:,.2f}",
+        "Annual Fuel Cost Est.": "${:,.2f}",
         "Sustainability Score": "{:.0%}",
         "Energy Efficiency Score":"{:.0%}",
         "CO2 Emissions Score":"{:.0%}"
