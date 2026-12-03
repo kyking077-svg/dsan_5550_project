@@ -1,5 +1,12 @@
-data/
-!data/data_2015_2020/
-!data/data_2015_2020/edited_dataset.csv
-!data/fuel_stations/
-!data/fuel_stations/cleaned.csv
+data/carbon_logs/
+data/sample_set/
+data/fuel_stations/electric_fuel_stations.csv
+data/data_2015_2020/bodies-sample.csv
+data/data_2015_2020/engines-sample.csv\
+data/data_2015_2020/full_dataset.csv
+data/data_2015_2020/makes-sample.csv
+data/data_2015_2020/mileages-sample.csv
+data/data_2015_2020/submodels-sample.csv
+data/data_2015_2020/models-sample.csv
+data/data_2015_2020/trims-sample.csv
+data/data_2015_2020/engines-sample.csv
