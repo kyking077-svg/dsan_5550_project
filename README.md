@@ -1,6 +1,8 @@
 # dsan_5550_project
 Final project for Data Science and Climate Change. Elective course in the Georgetown University MS in Data Science and Analytics program.
 
+View the Streamlit app at https://kyking077-svg-dsan-5550-project-app-188mno.streamlit.app/
+
 ## Project Description
 Despite growing concerns about climate change, especially after UNEP’s report that the globe will most likely cross 1.5°C of warming, many consumers find it difficult to choose sustainable products. An article by Emma Prouteau for the World Economic Forum highlights a few reasons for this difficulty, including higher prices for sustainable products, convenience, the cognitive load of researching new products, and social norms surrounding product choice. These broad issue categories apply to car shopping as consumers debate the “pros and cons” of switching from typical gas cars to hybrid or electric vehicles (EVs).
 
