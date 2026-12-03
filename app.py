@@ -3,6 +3,44 @@ import pandas as pd
 import numpy as np
 from matplotlib.colors import LinearSegmentedColormap
 import plotly.express as px
+import uuid
+from pathlib import Path
+import codecarbon.emissions_tracker as et
+from codecarbon import EmissionsTracker
+
+#running a code carbon tracker on every refresh of the page
+LOG_DIR = Path("data/carbon_logs/app_sessions")
+LOG_DIR.mkdir(parents=True, exist_ok=True)
+et.count_physical_cpus = lambda: 1
+def start_session_tracker():
+    if "tracker" not in st.session_state:
+        st.session_state.run_id = uuid.uuid4().hex[:8]
+        st.session_state.stopped = False
+        st.session_state.emissions = None
+        tracker = EmissionsTracker(
+            project_name="streamlit_app",
+            output_dir=str(LOG_DIR),
+            output_file=f"session_{st.session_state.run_id}.csv",
+            measure_power_secs=5,
+            save_to_file=True,
+        )
+        tracker.start()
+        st.session_state.tracker = tracker
+    return st.session_state.tracker
+
+
+def stop_session_tracker():
+    if st.session_state.get("stopped"):
+        return st.session_state.emissions
+    tracker = st.session_state.get("tracker")
+    if tracker is None:
+        return None
+    st.session_state.emissions = tracker.stop()
+    st.session_state.stopped = True
+    return st.session_state.emissions
+
+#starting tracker
+tracker = start_session_tracker()
 
 #streamlit run app.py to run, ctrl+c in terminal to stop
 
@@ -208,6 +246,11 @@ top_25 = df[display_cols].sort_values(
 
 #report
 st.subheader("Your Top 25 Cars Based on Budget")
+st.write("""Affordability scores are based on each car's fit for your budget, and the average cost of fueling it each year
+compared to the average gasoline expendature per year, which was $2,411 in 2024, according to [U.S. Bureau of Labor Statistics Consumer Expenditure data](https://coltura.org/us-gasoline-consumption/). 
+Sustainability scores are based on each car's effective miles per gallon (or equivalent with EVs) and its expected CO₂ emissions per tank, based on the [Environmental Protection Agency greenhouse gas emissions estimate](https://www.epa.gov/greenvehicles/greenhouse-gas-emissions-typical-passenger-vehicle) 
+for driving emissions from fossil fuel powered cars.
+""")
 
 
 # stylyzing
@@ -293,7 +336,10 @@ st.dataframe(
 # include make/model filters, body type, engine type 
 
 st.header("Personalize Your Recommendations ")
-st.write("Use the filters below to refine the recommendations list to your interests.")
+st.write("""Of course, some cars are perfect on paper, but do not fit a consumer's lifestyle or vision.
+Use the filters below to refine the recommendations list to your interests. This will provide you with 
+a curated list of cars to research based on your preferences and budget, and allow you to visualize the sustainability 
+of each option.""")
 
 all_cars = df.copy()
 
@@ -443,13 +489,36 @@ st.dataframe(
     hide_index=True
 )
 
-# Part 4: locating electric charging stations
+# Part 4: educational information
+# includes finding ev stations, talking about the cost of chargers at home, and 
+# providing a link to the carbon cost calculator
+
+st.header("More Information on Electric Vehicles")
+
+st.write("""Much of conversation surrounding the sustainability of electric vehicles focuses on their carbon cost to build, 
+and how long it takes the cars to 'pay back' that carbon cost. This is very complicated to calculate on a car-by-car basis, but 
+the production of battery-powered electric vehicles generally has a larger upfront carbon cost than gasoline vehicles.
+However, an analysis by [Bloomburg New Energy Finance](https://www.scientificamerican.com/article/electric-vehicles-beat-gas-cars-on-climate-emissions-over-time/) found that electric vehicles close this carbon cost gap with gas vehicles 
+within 2.2 year or 25,000 miles of driving. After that point, electric vehicles have a far lower carbon cost than gas vehicles 
+because they use electricity, rather than gasoline, as fuel. To calculate your electric vehicle's carbon payback distance, 
+click the following link.""")
+
+st.link_button("Visit the EV Payback Calculator", "https://evpayback.org/#Calculator")
+
 stations = pd.read_csv(
     "data/fuel_stations/cleaned.csv",
     dtype={"zip": str}
 )
-st.header("Find Public EV Charging Stations")
-
+st.subheader("Find Public EV Charging Stations")
+st.write("""Another prominent debate about electric vehicles is the convenience of charging them.
+To some, the available infrastructure is simply not enough, or is not comparable to the gasoline infrastructure.
+To others, the idea of long trips with an electric vehicle that takes 20+ minutes to charge each time
+is daunting. The decision is highly personal, and depends on many lifestyle factors. The following map
+allows users to search for public EV charging stations in their ZIP code,
+which can provide more insight in their local infrastructure, and inform their decision for or against an electric vehicle. """)
+st.caption(
+        "ZIP codes and other user information are not saved"
+    )
 user_zip = st.text_input(
     "Enter your ZIP code:",
     max_chars=5,
@@ -544,3 +613,14 @@ if user_zip:
                 fig,
                 use_container_width=True
             )
+
+# stopping the code carbon tracker for the iteration
+emissions = stop_session_tracker()
+st.subheader("Your session's estimated carbon footprint")
+if emissions is None:
+    st.caption("Footprint unavailable for this session.")
+else:
+    st.metric("Estimated carbon footprint", f"{emissions * 1000:.2f} g CO₂eq")
+    st.caption(
+        "Turning on 1 LED light bulb for 1 hour is about 3.7 g CO₂eq"
+    )
